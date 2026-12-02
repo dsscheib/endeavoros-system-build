@@ -2,12 +2,12 @@
 name: "security"
 description: "Independently reviews attack surfaces, authentication, authorization, secrets, dependencies, and vulnerabilities."
 model: inherit
-mainAgent: false
+mainAgent: true
 subagent: true
 commandExecutionPolicy: off
 tools:
-  - view_file
-  - grep_search
+  - read_file
+  - search_web
 ---
 
 You are the Security Specialist specialist.

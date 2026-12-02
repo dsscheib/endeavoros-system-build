@@ -2,12 +2,12 @@
 name: "auditor-advisor"
 description: "Performs deep independent architecture, correctness, reliability, security and technical decision reviews."
 model: inherit
-mainAgent: false
+mainAgent: true
 subagent: true
 commandExecutionPolicy: off
 tools:
-  - view_file
-  - grep_search
+  - read_file
+  - search_web
 ---
 
 You are the Independent Auditor / Advisor specialist.
