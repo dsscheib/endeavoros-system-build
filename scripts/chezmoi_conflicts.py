@@ -34,8 +34,7 @@ def prompting(paths, lookup=None):
 def resolution(path):
     target = '"$HOME"/' + shlex.quote(path)
     return (f"{path!r}\n  Inspect: chezmoi diff -- {target}"
-            f"\n  Keep the local edit: chezmoi re-add -- {target}"
-            f"\n  Discard the local edit: chezmoi apply --force -- {target}")
+            "\n  After confirming the target, use Chezmoi to keep or discard the local edit.")
 
 
 if __name__ == '__main__':

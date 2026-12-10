@@ -43,7 +43,7 @@ def mise_changes(source, targets):
 def print_review(source, paths):
     if not paths:
         return
-    print("Review the Mise changes before committing:")
+    print("Review these changed Mise paths, including any edits that predate the bump:")
     for path in paths:
         print(f"  {path!r}")
     def pathspecs(names):
@@ -58,6 +58,7 @@ def print_review(source, paths):
         print(f"chezmoi git -- add -- {pathspecs(present)}")
     if missing:
         print(f"chezmoi git -- rm --cached --ignore-unmatch -- {pathspecs(missing)}")
+    print("Run the scoped diff again immediately before committing. Git takes the current contents of these paths.")
     print(f"chezmoi git -- commit -m 'Bump Mise tools' -- {specs}")
     print("Review every pending commit with 'chezmoi git -- log @{u}..' before pushing.")
 

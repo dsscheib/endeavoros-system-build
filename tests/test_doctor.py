@@ -34,7 +34,7 @@ class DoctorTests(unittest.TestCase):
                 patch('doctor.chezmoi_conflicts.source_name', return_value='dot_file'):
             conflict, pending = doctor.check_chezmoi_apply()
         self.assertTrue(conflict.blocking)
-        self.assertIn('re-add', conflict.fix)
+        self.assertIn('chezmoi diff', conflict.fix)
         self.assertFalse(pending.blocking)
         self.assertIn('upstream', pending.summary)
 

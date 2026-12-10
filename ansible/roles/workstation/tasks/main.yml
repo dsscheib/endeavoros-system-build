@@ -69,6 +69,7 @@
           - "{{ workstation_chezmoi_which.stdout | trim }}"
           - apply
           - --no-tty
+          - --error-on-conflict
       environment:
         PATH: "{{ workstation_local_bin }}:{{ workstation_home }}/.local/share/mise/shims:{{ ansible_facts['env'].PATH | default('/usr/bin:/bin') }}"
       changed_when: true

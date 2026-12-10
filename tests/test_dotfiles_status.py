@@ -52,4 +52,10 @@ class DotfilesStatusTests(unittest.TestCase):
         paths = chezmoi_conflicts.conflicts(" M upstream\nM  local\nMM config's value\nMM generated")
         stuck = chezmoi_conflicts.prompting(paths, lambda name: 'modify_generated' if name == 'generated' else '')
         self.assertEqual(stuck, ["config's value"])
-        self.assertIn('chezmoi re-add -- "$HOME"/', chezmoi_conflicts.resolution(stuck[0]))
+        self.assertIn('chezmoi diff -- "$HOME"/', chezmoi_conflicts.resolution(stuck[0]))
+
+    def test_status_like_filename_suffix_never_produces_mutating_commands(self):
+        paths = chezmoi_conflicts.conflicts('MM file with a newline\nMM .bashrc')
+        report = '\n'.join(map(chezmoi_conflicts.resolution, paths))
+        self.assertNotIn('--force', report)
+        self.assertNotIn('chezmoi re-add', report)

@@ -492,6 +492,11 @@ main "$1"
                     archive = fixture / 'archive.zip'
                     java = '''#!/usr/bin/env bash
 set -euo pipefail
+if [[ $1 == -Duser.home=* ]]; then
+  [[ $1 == "-Duser.home=$HOME" && -f "$HOME/.bashrc" ]] || exit 40
+  printf 'vendor side effect' >> "$HOME/.bashrc"
+  shift
+fi
 [[ $1 == -Djava.awt.headless=true && $2 == -jar ]] || exit 41
 [[ $PWD == "${3%/*}" && -x jre/bin/java ]] || exit 43
 python3 - "$4" <<'PY'
@@ -518,6 +523,9 @@ PY
                     target = fixture / 'installed'
                     target.mkdir()
                     (target / 'keep').write_text('working')
+                    home = fixture / 'home'
+                    home.mkdir()
+                    (home / '.bashrc').symlink_to(home / 'missing-rc')
                     result = self.bash('''
 st_preflight() { require_commands python3 sha256sum realpath find mktemp; }
 eval "$(declare -f begin_install | sed '1s/begin_install/original_begin_install/')"
@@ -526,11 +534,13 @@ check_elf_dependencies() { return 0; }
 st_finish() { check_executable "$3"; publish_install; }
 main "$1"
 ''', archive, script=script, env={
-                        'HOME': str(fixture / 'home'),
+                        'HOME': str(home),
                         'TEST_TARGET': str(target), 'TEST_RUNTIME': runtime,
                         'TEST_COPY_RUNTIME': copy_runtime,
                         'ST_INSTALLER_SHA256': hashlib.sha256(archive.read_bytes()).hexdigest(),
                     })
+                    self.assertTrue((home / '.bashrc').is_symlink())
+                    self.assertFalse((home / 'missing-rc').exists())
                     if copy_runtime == 'yes':
                         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                         self.assertTrue(target.is_symlink())

@@ -28,19 +28,18 @@ main() {
   check_executable "$WORK_DIR/archive/jre/bin/java"
   begin_install "$target"
   python3 "$SCRIPT_DIR/scripts/st_assets.py" response "$SCRIPT_DIR/resources/izpack/cubeprogrammer.xml" "$INSTALL_DIR" "$WORK_DIR/response.xml" "$payload"
-  # ST's post-install also appends an STM32_PRG_PATH export for this versioned
-  # directory to ~/.bashrc. The dotfiles already export it through the stable
-  # symlink, and an edited ~/.bashrc stops 'chezmoi apply', so put it back.
-  local bashrc="$HOME/.bashrc" saved_bashrc="$WORK_DIR/bashrc" status=0
-  if [[ -e $bashrc ]]; then cp -p -- "$bashrc" "$saved_bashrc"; fi
-  # ST's post-install script copies ./jre into bin/jre. Preserve its expected
-  # working directory without requiring a display for unattended setup.
+  # Isolate ST's startup-file side effects instead of restoring a snapshot of the
+  # real ~/.bashrc, which could overwrite edits made during the install.
+  local installer_home="$WORK_DIR/home"
+  mkdir -m 0700 -- "$installer_home"
+  touch "$installer_home/.bashrc"
+  # ST's post-install copies ./jre into bin/jre. Keep the expected working
+  # directory and use the scratch home for both shell scripts and Java.
   (
     cd -- "$(dirname "$payload")"
-    "$WORK_DIR/archive/jre/bin/java" -Djava.awt.headless=true -jar "$payload" "$WORK_DIR/response.xml"
-  ) || status=$?
-  if [[ -e $saved_bashrc ]]; then cp -p -- "$saved_bashrc" "$bashrc"; else rm -f -- "$bashrc"; fi
-  ((status == 0)) || return "$status"
+    HOME="$installer_home" "$WORK_DIR/archive/jre/bin/java" \
+      -Duser.home="$installer_home" -Djava.awt.headless=true -jar "$payload" "$WORK_DIR/response.xml"
+  )
   check_executable "$INSTALL_DIR/bin/STM32_Programmer_CLI"
   check_executable "$INSTALL_DIR/bin/STM32CubeProgrammerLauncher"
   check_executable "$INSTALL_DIR/bin/jre/bin/java"
