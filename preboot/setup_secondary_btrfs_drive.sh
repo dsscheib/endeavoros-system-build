@@ -32,9 +32,9 @@ install_nvme_udev_rules() {
 }
 
 verify_nvme_power_settings() {
-  local pci_dir nvme_dir port_dir val
+  local pci_devices_dir=$1 pci_dir nvme_dir port_dir val
   local found=0
-  for pci_dir in "${1:-/sys/bus/pci/devices}"/*; do
+  for pci_dir in "$pci_devices_dir"/*; do
     [[ -f "$pci_dir/vendor" && -f "$pci_dir/device" ]] || continue
     if [[ $(<"$pci_dir/vendor") == "0x144d" && $(<"$pci_dir/device") == "0xa808" ]]; then
       found=1
@@ -433,7 +433,7 @@ main() {
   trap cleanup_secondary_workspace EXIT
 
   install_nvme_udev_rules
-  verify_nvme_power_settings
+  verify_nvme_power_settings /sys/bus/pci/devices
 
   local disk part target_user=${SUDO_USER:-}
   disk=$(resolve_target_disk "$explicit_disk")
