@@ -425,6 +425,20 @@ publish_install
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Exec="', desktop.read_text())
 
+    def test_staging_an_installer_detects_replacement_after_verification(self):
+        archive = self.root / 'installer.zip'
+        archive.write_bytes(b'verified original')
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        fixture = self.root / 'private'
+        fixture.mkdir()
+        result = self.bash(
+            'verify_installer "$1" && printf replacement > "$1" && WORK_DIR="$2" stage_installer "$1"',
+            archive, fixture, env={'ST_INSTALLER_SHA256': digest},
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Checksum mismatch', result.stderr)
+        self.assertEqual(result.stdout, '')
+
     def test_cube_install_failure_preserves_existing_installation(self):
         for script, template_name, payload_name in (
             ('install_stm32_cube_mx.sh', 'cubemx', 'SetupSTM32CubeMX-6.18_1'),
@@ -440,7 +454,11 @@ publish_install
                     zip_file.write(jar, payload_name)
                     java = zipfile.ZipInfo('jre/bin/java')
                     java.external_attr = (stat.S_IFREG | 0o755) << 16
-                    zip_file.writestr(java, '#!/usr/bin/env bash\nexit 42\n')
+                    zip_file.writestr(java, '#!/usr/bin/env bash\nprintf "side effect" >> "$HOME/.bashrc"\nexit 42\n')
+                fake_home = fixture / 'home'
+                fake_home.mkdir()
+                bashrc = fake_home / '.bashrc'
+                bashrc.write_text('untouched\n')
                 target = fixture / 'installed'
                 target.mkdir()
                 (target / 'keep').write_text('working')
@@ -452,8 +470,10 @@ begin_install() { original_begin_install "$TEST_TARGET"; }
 main "$1"
 '''
                 result = self.bash(code, archive, script=script,
-                                   env={'TEST_TARGET': str(target), 'ST_INSTALLER_SHA256': digest})
+                                   env={'HOME': str(fake_home), 'TEST_TARGET': str(target), 'ST_INSTALLER_SHA256': digest})
                 self.assertEqual(result.returncode, 42, result.stderr)
+                if template_name == 'cubeprogrammer':
+                    self.assertEqual(bashrc.read_text(), 'untouched\n')
                 self.assertEqual((target / 'keep').read_text(), 'working')
                 self.assertEqual(list((fixture / '.installed.versions').iterdir()), [])
 
@@ -1098,6 +1118,27 @@ update_fstab_and_mount /dev/fake1 ""
         self.assertEqual(log[-1], f'umount {mnt_data}')
 
     @unittest.skipIf(os.geteuid() == 0, 'requires non-root user to exercise sudo re-exec guard')
+    def test_secondary_nvme_validation_checks_the_matched_drive_parent(self):
+        devices = self.root / 'devices'
+        devices.mkdir()
+        port = self.root / 'port'
+        drive = port / 'drive'
+        drive.mkdir(parents=True)
+        (port / 'vendor').write_text('0x8086')
+        (port / 'power').mkdir()
+        control = port / 'power/control'
+        (drive / 'vendor').write_text('0x144d')
+        (drive / 'device').write_text('0xa808')
+        (devices / 'synthetic-pci-address').symlink_to(drive)
+        script = 'preboot/setup_secondary_btrfs_drive.sh'
+        control.write_text('auto')
+        refused = self.bash('verify_nvme_power_settings "$1"', devices, script=script)
+        self.assertNotEqual(refused.returncode, 0)
+        self.assertIn('power/control=on, got auto', refused.stderr)
+        control.write_text('on')
+        accepted = self.bash('verify_nvme_power_settings "$1"', devices, script=script)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+
     def test_preboot_non_root_sudo_reexec_points_to_existing_script(self):
         bin_dir = self.root / 'bin'
         bin_dir.mkdir()
@@ -1335,6 +1376,11 @@ main "$1"
         rule = next(t for t in configure if t['name'] == 'Install touchpad-only udev rule for cosmic-swipe')
         name = Path(rule['ansible.builtin.copy']['dest']).name
         self.assertLess(name, '73-seat-late.rules')
+        self.assertEqual(rule['ansible.builtin.copy']['src'], "{{ repo_root }}/resources/udev/" + name)
+        rule_text = (REPO / 'resources/udev' / name).read_text()
+        self.assertIn('ENV{ID_INPUT_TOUCHPAD}=="1"', rule_text)
+        self.assertIn('TAG+="uaccess"', rule_text)
+        self.assertNotIn('RUN', rule_text)
 
     def test_cosmic_swipe_user_service_is_skipped_in_containers(self):
         _, configure = self._cosmic_swipe_tasks()

@@ -24,7 +24,7 @@
 # install_appimagelauncher: true
 # install_kicad_3d_libraries: false
 
-# Install Samsung 970 EVO NVMe power-management udev rule (PCI 0000:00:1d.0)
+# Install Samsung 970 EVO NVMe power-management udev rule for the matched drive and its PCIe parent port
 # install_samsung_970_evo_nvme_rule: true
 
 # cosmic-swipe (four-finger up/down gestures) installs on every COSMIC desktop; set false

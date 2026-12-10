@@ -377,7 +377,7 @@ install_mise
 
         mise_bin = subprocess.run(['which', 'mise'], capture_output=True, text=True)
         if mise_bin.returncode == 0:
-            mise_env = dict(env, MISE_TRUSTED_CONFIG_PATHS=str(REPO))
+            mise_env = dict(env, MISE_STATE_DIR=str(self.root / "mise-state"), MISE_TRUSTED_CONFIG_PATHS=str(REPO))
             mise_role = subprocess.run(
                 [mise_bin.stdout.strip(), 'run', 'role', 'stm32', '--check'],
                 cwd=REPO,
@@ -390,6 +390,48 @@ install_mise
             self.assertIn('--tags', mise_lines)
             self.assertEqual(mise_lines[mise_lines.index('--tags') + 1], 'stm32')
             self.assertIn('--check', mise_lines)
+            # The role task declares its arguments, so Mise passes them as usage_* variables;
+            # extra options after -- must still arrive as separate, unsplit arguments.
+            quoted = subprocess.run(
+                [mise_bin.stdout.strip(), 'run', 'role', 'system,snapper', '--', '-e', 'a b', "x'y"],
+                cwd=REPO, env=mise_env, capture_output=True, text=True,
+            )
+            self.assertEqual(quoted.returncode, 0, quoted.stderr)
+            quoted_lines = quoted.stdout.splitlines()
+            self.assertEqual(quoted_lines[quoted_lines.index('--tags'):], ['--tags', 'system,snapper', '-e', 'a b', "x'y"])
+
+    def test_ansible_run_tags_lists_playbook_tags_for_role_completion(self):
+        stub_dir = self.root / 'bin'
+        stub_dir.mkdir()
+        stub = stub_dir / 'ansible-playbook'
+        # The shape of `ansible-playbook --list-tags`, with two plays sharing a tag.
+        stub.write_text('#!/bin/sh\n'
+                        'case " $* " in *" --list-tags "*) ;; *) exit 9 ;; esac\n'
+                        'echo "playbook: x"\n'
+                        'echo "  play #1 (localhost): Workstation\tTAGS: []"\n'
+                        'echo "      TASK TAGS: [always, snapper, system, never, arm-avr]"\n'
+                        'echo "  play #2 (localhost): Other\tTAGS: []"\n'
+                        'echo "      TASK TAGS: [system, ai_agents]"\n')
+        stub.chmod(0o755)
+        env = dict(os.environ, PATH=f'{stub_dir}:{os.environ.get("PATH", "")}')
+        result = subprocess.run(['bash', str(REPO / 'scripts/ansible_run.sh'), 'tags'],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # Ansible's special tags are not roles to run.
+        self.assertEqual(result.stdout.splitlines(), ['ai_agents', 'arm-avr', 'snapper', 'system'])
+
+        mise_bin = shutil.which('mise')
+        if mise_bin:
+            mise_env = dict(env, MISE_STATE_DIR=str(self.root / "mise-state"), MISE_TRUSTED_CONFIG_PATHS=str(REPO), MISE_AUTO_INSTALL='0',
+                            MISE_EXEC_AUTO_INSTALL='0', MISE_TASK_RUN_AUTO_INSTALL='0')
+            # Tab after `mise run role` offers those tags, also from a subfolder.
+            completion = subprocess.run(
+                [mise_bin, '__complete_word__', '--shell', 'bash',
+                 '--line', 'mise run role s', '--bash-word', 's'],
+                cwd=REPO / 'ansible', env=mise_env, capture_output=True, text=True)
+            self.assertEqual(completion.returncode, 0, completion.stderr)
+            self.assertEqual(completion.stdout.split(), ['snapper', 'system'])
+
 
     def test_ansible_yaml_files_parse_cleanly(self):
         yaml_files = sorted(ANSIBLE_DIR.rglob('*.yml'))

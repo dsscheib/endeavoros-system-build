@@ -32,9 +32,9 @@ install_nvme_udev_rules() {
 }
 
 verify_nvme_power_settings() {
-  local pci_dir nvme_dir val
+  local pci_dir nvme_dir port_dir val
   local found=0
-  for pci_dir in /sys/bus/pci/devices/*; do
+  for pci_dir in "${1:-/sys/bus/pci/devices}"/*; do
     [[ -f "$pci_dir/vendor" && -f "$pci_dir/device" ]] || continue
     if [[ $(<"$pci_dir/vendor") == "0x144d" && $(<"$pci_dir/device") == "0xa808" ]]; then
       found=1
@@ -45,6 +45,11 @@ verify_nvme_power_settings() {
           [[ "$val" == "$expected" ]] || die "Expected $pci_dir/$name=$expected, got $val"
         fi
       done
+      port_dir=$(readlink -f -- "$pci_dir/..")
+      if [[ -f "$port_dir/vendor" && -f "$port_dir/power/control" ]]; then
+        val=$(<"$port_dir/power/control")
+        [[ "$val" == "on" ]] || die "Expected $port_dir/power/control=on, got $val"
+      fi
       for nvme_dir in "$pci_dir"/nvme/nvme*; do
         [[ -d "$nvme_dir" ]] || continue
         if [[ -f "$nvme_dir/power/pm_qos_latency_tolerance_us" ]]; then

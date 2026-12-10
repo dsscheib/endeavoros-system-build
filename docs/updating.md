@@ -36,7 +36,8 @@ alias update="mise -C ~/github/endeavoros-system-build run update"
 mise run update -- --only mise                # see what's behind
 mise run update -- --only mise --bump-mise    # bump everything, then re-add the config to Chezmoi
 chezmoi git -- status                      # review (new locks/ folders show as untracked)
-chezmoi git -- add -A && chezmoi git -- commit -m "Bump Mise tools" && chezmoi git -- push
+# Review the exact paths and follow the scoped commands printed by the bump.
+# Review every pending dotfiles commit before pushing.
 ```
 
 `--bump-mise` moves every tool to its newest release, **including new major versions**. To bump only some tools, run it by hand from your home directory: `mise upgrade --bump uv rust`, then `chezmoi add ~/.config/mise`. Use `add`, not `re-add`: npm and pipx tools get a new `locks/<tool>/<version>/` folder that `re-add` skips, and without it `mise install` fails on your other machines. If a bump breaks something, revert the dotfiles commit and run `chezmoi apply`; Mise reinstalls the previous versions.
@@ -66,6 +67,9 @@ After bumping, do it like any other change:
 6. Check with `mise run plan`, then `mise run apply`.
 
 ## Antigravity CLI (`agy`)
+
+On apply, the download pin is a minimum for the active managed launcher. If
+`agy` has already updated itself past that pin, apply keeps the newer binary.
 
 `agy` updates itself automatically in the background during normal runs (opt out with `export AGY_CLI_DISABLE_AUTO_UPDATE=true`). You can also trigger an update immediately anytime with `agy update` (and view release notes with `agy changelog` or `/changelog`). `mise run update` does not upgrade `agy`.
 

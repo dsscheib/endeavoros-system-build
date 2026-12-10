@@ -17,7 +17,9 @@ main() {
     log_info "System Workbench is already installed from this archive at $target (unchanged)."
     return 0
   fi
+  if stop_if_check_only "System Workbench" "$archive"; then return 0; fi
   start_workspace sw4stm32
+  archive=$(stage_installer "$archive")
   python3 "$SCRIPT_DIR/scripts/st_assets.py" sw-jre "$archive" "$WORK_DIR/jre"
   java=$(unique_file "$WORK_DIR/jre" java)
   check_executable "$java"

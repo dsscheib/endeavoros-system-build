@@ -43,6 +43,26 @@
         - workstation_chezmoi_which.rc == 0
         - workstation_chezmoi_repo_stat.stat.exists
 
+    - name: Detect changes that would stop unattended Chezmoi apply
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ repo_root }}/scripts/chezmoi_conflicts.py"
+        stdin: "{{ workstation_chezmoi_status.stdout }}"
+      environment:
+        PATH: "{{ workstation_local_bin }}:{{ workstation_home }}/.local/share/mise/shims:{{ ansible_facts['env'].PATH | default('/usr/bin:/bin') }}"
+      register: workstation_chezmoi_conflicts
+      check_mode: false
+      changed_when: false
+      when: (workstation_chezmoi_status.stdout | default('') | trim) | length > 0
+
+    - name: Stop before unattended Chezmoi apply would prompt
+      ansible.builtin.fail:
+        msg: "Chezmoi found local edits. Resolve these before applying:\n{{ workstation_chezmoi_conflicts.stdout }}"
+      when:
+        - not ansible_check_mode
+        - (workstation_chezmoi_conflicts.stdout | default('') | trim) | length > 0
+
     - name: Apply Chezmoi dotfiles
       ansible.builtin.command:
         argv:
@@ -60,7 +80,9 @@
 
     - name: Report Chezmoi dotfile drift in check mode
       ansible.builtin.debug:
-        msg: "Would apply pending Chezmoi dotfile changes"
+        msg: >-
+          {{ workstation_chezmoi_conflicts.stdout
+             | default('Would apply pending Chezmoi dotfile changes', true) }}
       changed_when: true
       when:
         - ansible_check_mode
@@ -285,6 +307,9 @@
         dest: "{{ workstation_home }}/.local/share/tmux/plugins/tpm"
         version: "{{ tpm_commit }}"
         force: false
+        # TPM's only submodule, lib/tmux-test, is its own test harness. Cloning it
+        # is one more GitHub fetch that can fail the install (#64).
+        recursive: false
 
     - name: Check declared tmux plugins missing from plugin directory
       ansible.builtin.command:

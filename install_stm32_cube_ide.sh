@@ -18,7 +18,9 @@ main() {
     log_info "STM32CubeIDE is already installed from this archive at $target (unchanged)."
     return 0
   fi
+  if stop_if_check_only STM32CubeIDE "$archive"; then return 0; fi
   start_workspace stm32cubeide
+  archive=$(stage_installer "$archive")
   python3 "$SCRIPT_DIR/scripts/st_assets.py" zip "$archive" "$WORK_DIR/archive"
   installer=$(unique_file "$WORK_DIR/archive" 'stm32cubeide_*.sh')
   python3 "$SCRIPT_DIR/scripts/st_assets.py" makeself "$installer" "$WORK_DIR/payload"

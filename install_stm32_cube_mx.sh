@@ -29,7 +29,9 @@ main() {
     log_info "STM32CubeMX is already installed from this archive at $target (unchanged)."
     return 0
   fi
+  if stop_if_check_only STM32CubeMX "$archive"; then return 0; fi
   start_workspace cubemx
+  archive=$(stage_installer "$archive")
   python3 "$SCRIPT_DIR/scripts/st_assets.py" zip "$archive" "$WORK_DIR/archive"
   installer=$(unique_file "$WORK_DIR/archive" 'SetupSTM32CubeMX-*')
   check_executable "$WORK_DIR/archive/jre/bin/java"
