@@ -230,7 +230,7 @@ PY
 
 switch_or_create_gdrive_remote() {
   local current
-  if rclone listremotes | grep -Fxq "$GDRIVE_REMOTE:"; then
+  if rclone listremotes | grep -Fx "$GDRIVE_REMOTE:" >/dev/null; then
     current=$(rclone config dump | jq -r --arg remote "$GDRIVE_REMOTE" '.[$remote].client_id // ""') || return
     [[ $current != "$GDRIVE_CLIENT_ID" ]] || return 0
     if [[ ! -t 0 || ! -t 1 ]]; then
@@ -251,7 +251,7 @@ switch_or_create_gdrive_remote() {
   log_info "Complete Google Drive sign-in in the browser."
   write_gdrive_rclone_config || return
   rclone config reconnect "$GDRIVE_REMOTE:" || return
-  rclone listremotes | grep -Fxq "$GDRIVE_REMOTE:" || {
+  rclone listremotes | grep -Fx "$GDRIVE_REMOTE:" >/dev/null || {
     log_error "rclone did not save the $GDRIVE_REMOTE remote."
     return 1
   }

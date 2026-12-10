@@ -80,7 +80,7 @@ main() {
   configure_snapper
   systemctl daemon-reload
   systemctl enable --now snapper-cleanup.timer
-  if systemctl list-unit-files snapper-boot.timer --no-legend | grep -q '^snapper-boot.timer'; then
+  if systemctl list-unit-files snapper-boot.timer --no-legend | grep '^snapper-boot.timer' >/dev/null; then
     systemctl enable --now snapper-boot.timer
   else log_warn "This distribution does not provide snapper-boot.timer; boot snapshots are unavailable."; fi
   log_info "Snapper root snapshots, rollback configuration and snap-pac hooks are configured."
