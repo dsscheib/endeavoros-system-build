@@ -4,6 +4,8 @@
 # firmware and Mise tool updates without applying them.
 set -euo pipefail
 
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+
 ALL_STEPS=(pacman flatpak firmware nvim tmux mise)
 
 log_info() { printf '[INFO] %s\n' "$*"; }
@@ -169,9 +171,9 @@ bump_mise_tools() {
   # bump creates new folders there, which `re-add` skips, so `add` them.
   if [[ -d $HOME/.config/mise/locks ]] && chezmoi source-path "$HOME/.config/mise/mise.lock" >/dev/null 2>&1; then
     chezmoi add "$HOME/.config/mise/locks" || return 1
+    files+=("$HOME/.config/mise/locks")
   fi
-  chezmoi git -- status --short || true
-  log_info "Review, then commit and push your dotfiles: chezmoi git -- add -A && chezmoi git -- commit -m 'Bump Mise tools' && chezmoi git -- push (add -A includes new locks/ folders)"
+  python3 "$SCRIPT_DIR/dotfiles_status.py" "${files[@]}"
 }
 
 main() {

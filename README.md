@@ -28,6 +28,10 @@ In the EndeavourOS installer (Calamares):
 - Choose **Btrfs** for the root filesystem (Calamares creates `@` and `@home` subvolumes automatically; no live-USB subvolume migration is needed).
 - On laptops where you plan to enable hibernation (`enable_hibernation: true`), select **no swap** or a regular swap partition during install—the `snapper` role creates and activates an isolated `@swap/hibernate.swap` subvolume file later.
 
+Choose your desktop separately. This build does not install or select GNOME, ML4W, or
+another session. If you use ML4W, check for files it and Chezmoi both manage before
+the second apply, and choose which one should own each overlapping file.
+
 ### 2. Update, clone, and bootstrap
 
 After booting into the installed system, bring it fully up to date first so the first `apply` doesn't replace the running kernel under you:
@@ -62,7 +66,7 @@ Edit `local.yml` (it's gitignored, so it stays on this machine). The settings yo
 | `enable_snapper` | `true` | set `false` if `/` is not Btrfs `subvol=@`; otherwise `apply` stops with a Btrfs layout error |
 | `enable_hibernation` | `false` | set `true` on laptops to create a `@swap/hibernate.swap` Btrfs swapfile and dracut/systemd-boot resume settings. Closing the lid on battery then suspends, and hibernates after 1 hour (`HIBERNATE_DELAY` in `scripts/configure_hibernation.py`); on AC it only suspends. |
 | `enable_aur` | `true` | set `false` to skip AUR packages installed via `yay` (`google-chrome`, `visual-studio-code-bin`, `claude-code`, `synology-drive`, `dropbox`, `avra`, `litecli`, `mycli`, `appimagelauncher`) |
-| `install_samsung_970_evo_nvme_rule` | `false` | only on the machine with that Samsung drive at PCI `0000:00:1d.0` |
+| `install_samsung_970_evo_nvme_rule` | `false` | only on machines that need this workaround for a matching Samsung drive; the rule follows its PCIe parent port |
 | `install_dropbox` | `true` | set `false` to skip the `dropbox` AUR package |
 | `install_appimagelauncher` | `false` | set `true` to install `appimagelauncher` from AUR |
 | `install_kicad_3d_libraries` | `true` | set `false` to skip the large `kicad-library-3d` package |
@@ -120,6 +124,8 @@ Now that your dotfiles and Mise tools are in place, this second run sets up ever
 
 ## Everyday use
 
+Run `mise run doctor` for a read-only check of Git, dotfiles, kernel, firmware, and tool drift. Git comparisons use the last fetched upstream.
+
 | I want to… | Run |
 | :--- | :--- |
 | See what has drifted from the configuration | `mise run plan` |
@@ -134,7 +140,7 @@ Extra Ansible options go after `--`, for example `mise run apply -- --diff` or `
 
 ### Roles and tags
 
-Use any of these names with `mise run role <name>`:
+Use any of these names with `mise run role <name>`. With Mise shell completion enabled, press Tab to list tags.
 
 | Role (extra tags) | What it sets up |
 | :--- | :--- |

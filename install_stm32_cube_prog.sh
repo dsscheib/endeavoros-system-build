@@ -18,7 +18,9 @@ main() {
     log_info "STM32CubeProgrammer is already installed from this archive at $target (unchanged)."
     return 0
   fi
+  if stop_if_check_only STM32CubeProgrammer "$archive"; then return 0; fi
   start_workspace cubeprogrammer
+  archive=$(stage_installer "$archive")
   python3 "$SCRIPT_DIR/scripts/st_assets.py" zip "$archive" "$WORK_DIR/archive"
   # The supplied Linux launcher loads the adjacent .exe, which is an IzPack JAR.
   # Invoke Java directly so paths are quoted and its failure status is preserved.
@@ -26,11 +28,17 @@ main() {
   check_executable "$WORK_DIR/archive/jre/bin/java"
   begin_install "$target"
   python3 "$SCRIPT_DIR/scripts/st_assets.py" response "$SCRIPT_DIR/resources/izpack/cubeprogrammer.xml" "$INSTALL_DIR" "$WORK_DIR/response.xml" "$payload"
-  # ST's post-install script copies ./jre into bin/jre. Preserve its expected
-  # working directory without requiring a display for unattended setup.
+  # Isolate ST's startup-file side effects instead of restoring a snapshot of the
+  # real ~/.bashrc, which could overwrite edits made during the install.
+  local installer_home="$WORK_DIR/home"
+  mkdir -m 0700 -- "$installer_home"
+  touch "$installer_home/.bashrc"
+  # ST's post-install copies ./jre into bin/jre. Keep the expected working
+  # directory and use the scratch home for both shell scripts and Java.
   (
     cd -- "$(dirname "$payload")"
-    "$WORK_DIR/archive/jre/bin/java" -Djava.awt.headless=true -jar "$payload" "$WORK_DIR/response.xml"
+    HOME="$installer_home" "$WORK_DIR/archive/jre/bin/java" \
+      -Duser.home="$installer_home" -Djava.awt.headless=true -jar "$payload" "$WORK_DIR/response.xml"
   )
   check_executable "$INSTALL_DIR/bin/STM32_Programmer_CLI"
   check_executable "$INSTALL_DIR/bin/STM32CubeProgrammerLauncher"

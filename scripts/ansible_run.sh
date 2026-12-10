@@ -8,8 +8,9 @@ export ANSIBLE_CONFIG="$REPO_ROOT/ansible/ansible.cfg"
 
 usage() {
   cat <<'EOF' >&2
-Usage: ./scripts/ansible_run.sh <apply|plan|role|lint> [args...]
+Usage: ./scripts/ansible_run.sh <apply|plan|role|tags|lint> [args...]
   role requires: <tag[,tag2]> [extra ansible-playbook args...]
+  tags prints the playbook's tags, one per line (Tab completion for mise run role)
 EOF
 }
 
@@ -48,6 +49,15 @@ case "$action" in
     require_ansible_playbook
     exec ansible-playbook -i "$REPO_ROOT/ansible/inventory/hosts.yml" \
       "$REPO_ROOT/ansible/playbook.yml" --ask-become-pass --tags "$tags" "$@"
+    ;;
+  tags)
+    # Ansible's own list, so it never goes stale. always and never are its built-in
+    # special tags, not roles.
+    require_ansible_playbook
+    ansible-playbook -i "$REPO_ROOT/ansible/inventory/hosts.yml" \
+      "$REPO_ROOT/ansible/playbook.yml" --list-tags |
+      sed -n 's/.*TASK TAGS: \[\(.*\)\]$/\1/p' | tr ',' '\n' | sed 's/^ *//; s/ *$//' |
+      { grep -vxE 'always|never|' || true; } | sort -u
     ;;
   lint)
     require_ansible_playbook

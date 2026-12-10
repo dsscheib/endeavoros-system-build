@@ -79,7 +79,8 @@ find_archive() {
         # shellcheck disable=SC2053 # Archive patterns intentionally contain globs.
         if [[ ${match##*/} == $pattern ]]; then matches+=("$match"); break; fi
       done
-    done < <(find "$directory" -maxdepth 1 -type f -print0)
+    # -H: ~/Downloads is often a symlink (to the secondary drive); search where it points.
+    done < <(find -H "$directory" -maxdepth 1 -type f -print0)
     if (( ${#matches[@]} > 1 )); then
       log_error "Multiple matching installers in $directory; pass an explicit path."
       return 1
@@ -104,6 +105,25 @@ verify_installer() {
   expected=${ST_INSTALLER_SHA256:-$(awk -v name="${archive##*/}" '$2 == name {print $1}' "$SCRIPT_DIR/resources/st-installers.sha256")}
   verify_sha256 "$archive" "$expected" || return
   VERIFIED_ARCHIVE_SHA256=${expected,,}
+}
+
+# Copy the verified installer into this run's private workspace, check it again,
+# and print the copy's path. Installing from the copy means a downloader or sync
+# tool replacing the original after verification can't change what gets run.
+# Call after start_workspace and verify_installer.
+stage_installer() {
+  local archive=$1 staged
+  mkdir -p -- "$WORK_DIR/installer" || return
+  staged="$WORK_DIR/installer/${archive##*/}"
+  cp --reflink=auto -- "$archive" "$staged" || return
+  verify_sha256 "$staged" "$VERIFIED_ARCHIVE_SHA256" || return
+  printf '%s\n' "$staged"
+}
+
+# With ST_CHECK_ONLY=1 (mise run plan), say what would be installed and stop.
+stop_if_check_only() {
+  [[ ${ST_CHECK_ONLY:-0} == 1 ]] || return 1
+  log_info "Would install $1 from $2."
 }
 
 install_is_current() {

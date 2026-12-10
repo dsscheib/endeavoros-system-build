@@ -12,7 +12,14 @@ run = "bash ./scripts/ansible_run.sh plan"
 
 [tasks.role]
 description = "Run specific Ansible tag(s) (usage: mise run role <tag[,tag2]>)"
-run = "bash ./scripts/ansible_run.sh role"
+# Declared arguments give Tab completion of the tags. Mise then passes them as
+# usage_tag and usage_args (shell-quoted, hence the eval) instead of as arguments.
+usage = '''
+arg "<tag>" help="Ansible tag, or several separated by commas"
+arg "[args]..." help="Extra ansible-playbook options" var=#true
+complete "tag" run="bash \"{{config_root}}/scripts/ansible_run.sh\" tags 2>/dev/null"
+'''
+run = 'eval "set -- $usage_args"; exec bash ./scripts/ansible_run.sh role "$usage_tag" "$@"'
 
 [tasks.auth]
 description = "Run interactive sign-in flows (GitHub CLI, Chezmoi, Google Drive rclone, Herdr)"
@@ -33,3 +40,7 @@ run = "bash ./scripts/update.sh"
 [tasks.pins]
 description = "Check this repo's pinned downloads and versions for updates (--bump NAME to update one)"
 run = "python3 ./scripts/check_pins.py"
+
+[tasks.doctor]
+description = "Check repository, dotfiles, firmware, and tool drift without applying changes"
+run = "python3 ./scripts/doctor.py"

@@ -21,7 +21,7 @@ class UpdateScriptTests(unittest.TestCase):
         self.bin.mkdir()
         self.log = self.root / 'calls.log'
         # Only these real tools are visible; everything else must be stubbed.
-        for tool in ('timeout', 'git', 'cat', 'uname'):
+        for tool in ('timeout', 'git', 'cat', 'uname', 'dirname', 'python3'):
             real = shutil.which(tool)
             if real:
                 (self.bin / tool).symlink_to(real)
@@ -100,14 +100,34 @@ class UpdateScriptTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f'tpm all {self.home}/.local/share/tmux/plugins', self.calls())
 
+    def make_mise_source(self):
+        source = self.home / 'source'
+        source.mkdir()
+        subprocess.run(['git', 'init', '-q', str(source)], check=True)
+        (source / 'dot_config/mise').mkdir(parents=True)
+        (source / 'dot_config/mise/config.toml').write_text('[tools]\n')
+        (source / 'unrelated').write_text('not part of this update\n')
+
+    def stub_chezmoi(self, unmanaged_lock=False):
+        reject = '[[ ${2-} == *mise.lock ]] && exit 1' if unmanaged_lock else ':'
+        self.stub('chezmoi', f"""
+if [[ $1 == source-path ]]; then
+  {reject}
+  if [[ $# == 1 ]]; then echo "$HOME/source"
+  else echo "$HOME/source/dot_config/mise/${{2##*/}}"; fi
+fi
+exit 0
+""")
+
     def test_bump_mise_readds_only_chezmoi_managed_files(self):
         config = self.home / '.config/mise'
         config.mkdir(parents=True)
         (config / 'config.toml').write_text('[tools]\n')
         (config / 'mise.lock').write_text('')
         self.stub('mise', '[[ $1 == outdated ]] && echo "node 24 26"; exit 0')
+        self.make_mise_source()
         # Chezmoi manages config.toml but not mise.lock.
-        self.stub('chezmoi', '[[ $1 == source-path && $2 == *mise.lock ]] && exit 1; exit 0')
+        self.stub_chezmoi(unmanaged_lock=True)
         result = self.run_update('--only', 'mise', '--bump-mise')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('mise upgrade --bump', self.calls())
@@ -121,12 +141,15 @@ class UpdateScriptTests(unittest.TestCase):
         (config / 'config.toml').write_text('[tools]\n')
         (config / 'mise.lock').write_text('')
         self.stub('mise', '[[ $1 == outdated ]] && echo "npm:@openai/codex 0.171.0 0.172.0"; exit 0')
-        self.stub('chezmoi')  # Manages config.toml and mise.lock.
+        self.make_mise_source()
+        self.stub_chezmoi()
         result = self.run_update('--only', 'mise', '--bump-mise')
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn(f'chezmoi re-add {config}/config.toml {config}/mise.lock', self.calls())
         self.assertIn(f'chezmoi add {config}/locks', self.calls())
-        self.assertIn('chezmoi git -- add -A', result.stdout + result.stderr)
+        self.assertIn(':(literal)dot_config/mise/config.toml', result.stdout)
+        self.assertNotIn('unrelated', result.stdout)
+        self.assertNotIn('add -A', result.stdout)
 
     def test_report_without_bump_does_not_upgrade(self):
         self.stub('mise', '[[ $1 == outdated ]] && echo "node 24 26"; exit 0')
